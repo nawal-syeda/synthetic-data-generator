@@ -44,6 +44,9 @@ FILENAME: <safe_file_name>
 
 Rules:
 - FILENAME must be derived from the PRIMARY IDENTIFIER field in the record itself.
+- NEVER copy field values from the schema description or examples verbatim.
+- All values must be freshly generated and diverse.
+- Names, roles, companies must vary significantly across files.
   For example: if the record has a "name" field with value "Sarah Johnson", the filename must be "sarah_johnson.json".
   If the record has a "title" field with value "Service Contract Alpha", use "service_contract_alpha.json".
   If the record has a "product_name" field with value "Blue Widget Pro", use "blue_widget_pro.json".
@@ -75,6 +78,7 @@ FILENAME: <safe_file_name>
 
 Rules:
 - FILENAME must come directly from the primary identifier inside the record.
+
   Example: if the record contains {{"full_name": "Marcus Rivera"}}, the filename is marcus_rivera.{file_type}
   Example: if the record contains {{"contract_title": "NDA Agreement Beta"}}, the filename is nda_agreement_beta.{file_type}
 - NEVER use numbered placeholders like employee_001 or record_02.
@@ -212,7 +216,7 @@ with gr.Blocks(title="Synthetic Data Generator") as demo:
     schema_input = gr.Textbox(
         label="Schema / structure description",
         lines=10,
-        placeholder='Example:\n{\n  "name": "John Doe",\n  "role": "Data Analyst",\n  "department": "Analytics"\n}',
+        placeholder='Describe your data schema in plain English. Example:\n"Generate synthetic employee records with fields: full_name, role, department, salary, hire_date. Use diverse, realistic values."',
     )
     file_type_input = gr.Dropdown(
         choices=["json", "jsonl", "csv", "txt", "md"],
