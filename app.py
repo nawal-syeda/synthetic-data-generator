@@ -5,6 +5,7 @@ import tempfile
 from pathlib import Path
 from uuid import uuid4
 from typing import List, Tuple
+
 import gradio as gr
 from openai import OpenAI
 from dotenv import load_dotenv
@@ -54,12 +55,6 @@ Rules:
 - No explanations, no markdown, no comments.
 - Do NOT output anything outside the specified structure.
 """
-
-# ---------- HELPERS ----------
-
-def clean_filename(name: str) -> str:
-    name = re.sub(r"[^a-zA-Z0-9_-]", "_", name)
-    return name[:60]
 
 
 def build_batch_prompt(schema: str, file_type: str, records_in_batch: int) -> str:
@@ -141,7 +136,7 @@ def ensure_unique_filename(filename: str, used: set) -> str:
     return filename
 
 
-def generate_files(schema: str, file_type: str, num_files: int, batch_size: int) -> str:
+def generate_files(schema: str, file_type: str, num_files: int, batch_size: int, progress=gr.Progress()) -> Tuple[str, str]:
     if not schema.strip():
         raise gr.Error("Please provide a schema / structure description.")
     if num_files < 1:
@@ -154,11 +149,20 @@ def generate_files(schema: str, file_type: str, num_files: int, batch_size: int)
     zip_path = tmp_dir / "synthetic_data.zip"
     used_filenames = set()
     files_written = 0
+    preview_files = []  # store first 3 for preview
+
+    progress(0, desc="Starting generation...")
 
     with zipfile.ZipFile(zip_path, "w") as z:
         for batch_index in range(total_batches):
             remaining = num_files - files_written
             current_batch_size = min(batch_size, remaining)
+
+            progress(
+                batch_index / total_batches,
+                desc=f"Batch {batch_index + 1}/{total_batches} — generating {current_batch_size} files..."
+            )
+
             batch_output = call_llm_for_batch(schema, file_type, current_batch_size)
             parsed = parse_batch_output(batch_output)
 
@@ -169,12 +173,27 @@ def generate_files(schema: str, file_type: str, num_files: int, batch_size: int)
                 file_path = tmp_dir / filename
                 file_path.write_text(content, encoding="utf-8")
                 z.write(file_path, arcname=filename)
+
+                # Collect first 3 files for preview
+                if len(preview_files) < 3:
+                    preview_files.append((filename, content))
+
                 files_written += 1
 
             if files_written >= num_files:
                 break
 
-    return str(zip_path)
+    progress(1.0, desc=f"Done! {files_written} files generated.")
+
+    # Build preview text
+    preview_text = ""
+    for fname, fcontent in preview_files:
+        preview_text += f"### 📄 {fname}\n```\n{fcontent}\n```\n\n"
+
+    if files_written > 3:
+        preview_text += f"*...and {files_written - 3} more files in the ZIP.*"
+
+    return str(zip_path), preview_text
 
 
 def ui_generate(schema, file_type, num_files, batch_size):
@@ -202,13 +221,18 @@ with gr.Blocks(title="Synthetic Data Generator") as demo:
     )
     num_files_input = gr.Slider(minimum=1, maximum=200, value=20, step=1, label="Number of files to generate")
     batch_size_input = gr.Slider(minimum=1, maximum=50, value=10, step=1, label="Files per LLM call (batch size)")
-    generate_btn = gr.Button("Generate")
-    zip_output = gr.File(label="Download ZIP")
+
+    generate_btn = gr.Button("Generate", variant="primary")
+
+    with gr.Row():
+        zip_output = gr.File(label="Download ZIP")
+
+    preview_output = gr.Markdown(label="Preview (first 3 files)")
 
     generate_btn.click(
         fn=ui_generate,
         inputs=[schema_input, file_type_input, num_files_input, batch_size_input],
-        outputs=zip_output,
+        outputs=[zip_output, preview_output],
     )
 
 if __name__ == "__main__":
